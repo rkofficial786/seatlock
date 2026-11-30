@@ -1,8 +1,12 @@
 package main
 
 import (
+	"errors"
+	"fmt"
 	"log/slog"
+	"net/http"
 	"os"
+	"time"
 
 	"github.com/rkofficial786/seatlock/internal/config"
 	"github.com/rkofficial786/seatlock/internal/logger"
@@ -19,5 +23,26 @@ func main() {
 	slog.SetDefault(log)
 
 	slog.Info("Config loaded", "port", cfg.Port)
+	mux := http.NewServeMux()
+
+	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprintln(w, "hello from seatlock")
+	})
+	addr := fmt.Sprintf(":%d", cfg.Port)
+	server := &http.Server{
+		Addr:              addr,
+		Handler:           mux,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       10 * time.Second,
+		WriteTimeout:      10 * time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
+
+	slog.Info("Server Starting", "addr", addr)
+	err = server.ListenAndServe()
+	if err != nil && !errors.Is(err, http.ErrServerClosed) {
+		slog.Error("server failed to start", "err", err)
+		os.Exit(1)
+	}
 
 }
