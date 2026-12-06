@@ -31,10 +31,6 @@ func main() {
 		fmt.Fprintln(w, "hello from seatlock")
 	})
 
-	mux.HandleFunc("GET /panic", func(w http.ResponseWriter, r *http.Request) {
-		panic("test panic")
-	})
-
 	handler := middleware.RequestID(middleware.Logging(middleware.Recover(mux)))
 	addr := fmt.Sprintf(":%d", cfg.Port)
 	server := &http.Server{
