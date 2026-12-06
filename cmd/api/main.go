@@ -10,6 +10,7 @@ import (
 
 	"github.com/rkofficial786/seatlock/internal/config"
 	"github.com/rkofficial786/seatlock/internal/logger"
+	"github.com/rkofficial786/seatlock/internal/middleware"
 )
 
 func main() {
@@ -23,15 +24,22 @@ func main() {
 	slog.SetDefault(log)
 
 	slog.Info("Config loaded", "port", cfg.Port)
+
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintln(w, "hello from seatlock")
 	})
+
+	mux.HandleFunc("GET /panic", func(w http.ResponseWriter, r *http.Request) {
+		panic("test panic")
+	})
+
+	handler := middleware.RequestID(middleware.Logging(middleware.Recover(mux)))
 	addr := fmt.Sprintf(":%d", cfg.Port)
 	server := &http.Server{
 		Addr:              addr,
-		Handler:           mux,
+		Handler:           handler,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      10 * time.Second,
