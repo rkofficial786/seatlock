@@ -1,17 +1,23 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
+	"os/signal"
+	"sync/atomic"
+	"syscall"
 	"time"
 
 	"github.com/rkofficial786/seatlock/internal/config"
 	"github.com/rkofficial786/seatlock/internal/logger"
 	"github.com/rkofficial786/seatlock/internal/middleware"
 )
+
+var ready atomic.Bool
 
 func main() {
 
@@ -25,6 +31,9 @@ func main() {
 
 	slog.Info("Config loaded", "port", cfg.Port)
 
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	errCh := make(chan error, 1)
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
@@ -45,6 +54,23 @@ func main() {
 
 	})
 
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
+
+		fmt.Fprintln(w, "healthy")
+
+	})
+
+	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
+		isReady := ready.Load()
+
+		if isReady {
+			fmt.Fprintln(w, "Ready")
+		} else {
+			http.Error(w, "Server not ready", http.StatusServiceUnavailable)
+		}
+
+	})
+
 	handler := middleware.RequestID(middleware.Logging(middleware.Timeout(5 * time.Second)(middleware.Recover(mux))))
 	addr := fmt.Sprintf(":%d", cfg.Port)
 	server := &http.Server{
@@ -57,10 +83,31 @@ func main() {
 	}
 
 	slog.Info("Server Starting", "addr", addr)
-	err = server.ListenAndServe()
-	if err != nil && !errors.Is(err, http.ErrServerClosed) {
-		slog.Error("server failed to start", "err", err)
-		os.Exit(1)
+	ready.Store(true)
+
+	go func() {
+		err := server.ListenAndServe()
+		errCh <- err
+
+	}()
+
+	select {
+	case err := <-errCh:
+		if err != nil && !errors.Is(err, http.ErrServerClosed) {
+			slog.Error("server failed to start", "err", err)
+			os.Exit(1)
+		}
+	case <-ctx.Done():
+		slog.Info("Shutdown signal received")
+		ready.Store(false)
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		err = server.Shutdown(shutdownCtx)
+		if err != nil {
+			slog.Error("graceful shutdown failed", "err", err)
+		}
+		slog.Info("Server Stopped")
+
 	}
 
 }
