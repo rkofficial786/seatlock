@@ -31,7 +31,21 @@ func main() {
 		fmt.Fprintln(w, "hello from seatlock")
 	})
 
-	handler := middleware.RequestID(middleware.Logging(middleware.Recover(mux)))
+	mux.HandleFunc("GET /slow", func(w http.ResponseWriter, r *http.Request) {
+
+		select {
+		case <-time.After(10 * time.Second):
+			fmt.Fprintln(w, "done")
+
+		case <-r.Context().Done():
+			err := r.Context().Err()
+			slog.Warn("request timed out", "err", err)
+			http.Error(w, "request timed out", http.StatusServiceUnavailable)
+		}
+
+	})
+
+	handler := middleware.RequestID(middleware.Logging(middleware.Timeout(5 * time.Second)(middleware.Recover(mux))))
 	addr := fmt.Sprintf(":%d", cfg.Port)
 	server := &http.Server{
 		Addr:              addr,
