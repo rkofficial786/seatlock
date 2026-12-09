@@ -1,0 +1,1 @@
+CREATE INDEX events_start_at_idx ON events(start_at);

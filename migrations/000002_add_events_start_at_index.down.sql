@@ -1,0 +1,1 @@
+DROP INDEX IF EXISTS events_start_at_idx;
