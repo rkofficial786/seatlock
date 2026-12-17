@@ -82,16 +82,19 @@ func main() {
 		newCtx, cancel := context.WithTimeout(r.Context(), 1*time.Second)
 		defer cancel()
 
-		if isReady {
-			fmt.Fprintln(w, "Ready")
-			err := db_pool.Ping(newCtx)
-			if err != nil {
-				http.Error(w, "DB not ready", http.StatusServiceUnavailable)
-			}
-
-		} else {
+		if !isReady {
 			http.Error(w, "Server not ready", http.StatusServiceUnavailable)
+			return
 		}
+
+		err := db_pool.Ping(newCtx)
+		if err != nil {
+			slog.Error("readyz: db ping failed", "err", err)
+			http.Error(w, "DB not ready", http.StatusServiceUnavailable)
+			return
+		}
+
+		fmt.Fprintln(w, "Ready")
 
 	})
 

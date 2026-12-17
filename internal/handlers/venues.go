@@ -3,6 +3,7 @@ package handlers
 import (
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 
 	"github.com/google/uuid"
@@ -41,6 +42,7 @@ func (h *VenueHandler) CreateVenue(w http.ResponseWriter, r *http.Request) {
 	venue, err := h.store.Create(r.Context(), req.Name, req.City, req.Address)
 
 	if err != nil {
+		slog.Error("create venue failed", "err", err)
 		http.Error(w, "Failed to create Venue", http.StatusInternalServerError)
 		return
 	}
@@ -63,6 +65,7 @@ func (h *VenueHandler) GetVenueById(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err != nil {
+		slog.Error("get venue failed", "id", id, "err", err)
 		http.Error(w, "Internal server error", http.StatusInternalServerError)
 		return
 	}
@@ -76,6 +79,7 @@ func (h *VenueHandler) ListVenues(w http.ResponseWriter, r *http.Request) {
 	venues, err := h.store.ListAll(r.Context())
 
 	if err != nil {
+		slog.Error("list venues failed", "err", err)
 		http.Error(w, "Internal server error", http.StatusInternalServerError)
 		return
 	}

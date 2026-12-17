@@ -32,6 +32,6 @@ func NewPool(ctx context.Context, url string) (*pgxpool.Pool, error) {
 		return nil, fmt.Errorf("Database ping failed: %w", err)
 	}
 
-	return pool,nil
+	return pool, nil
 
 }
