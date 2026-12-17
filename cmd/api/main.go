@@ -13,8 +13,12 @@ import (
 	"time"
 
 	"github.com/rkofficial786/seatlock/internal/config"
+	"github.com/rkofficial786/seatlock/internal/db"
+	"github.com/rkofficial786/seatlock/internal/handlers"
 	"github.com/rkofficial786/seatlock/internal/logger"
 	"github.com/rkofficial786/seatlock/internal/middleware"
+	"github.com/rkofficial786/seatlock/internal/routes"
+	"github.com/rkofficial786/seatlock/internal/store"
 )
 
 var ready atomic.Bool
@@ -30,6 +34,16 @@ func main() {
 	slog.SetDefault(log)
 
 	slog.Info("Config loaded", "port", cfg.Port)
+	dbctx := context.Background()
+
+	db_pool, err := db.NewPool(dbctx, cfg.DATABASE_URL)
+	if err != nil {
+		slog.Error("Database connection failed", "err", err)
+		os.Exit(1)
+	}
+
+	venueStore := store.NewVenueStore(db_pool)
+	VenueHandler := handlers.NewVenueHandler(venueStore)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -39,6 +53,8 @@ func main() {
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintln(w, "hello from seatlock")
 	})
+
+	routes.RegisterVenues(mux, VenueHandler)
 
 	mux.HandleFunc("GET /slow", func(w http.ResponseWriter, r *http.Request) {
 
@@ -63,8 +79,16 @@ func main() {
 	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
 		isReady := ready.Load()
 
+		newCtx, cancel := context.WithTimeout(r.Context(), 1*time.Second)
+		defer cancel()
+
 		if isReady {
 			fmt.Fprintln(w, "Ready")
+			err := db_pool.Ping(newCtx)
+			if err != nil {
+				http.Error(w, "DB not ready", http.StatusServiceUnavailable)
+			}
+
 		} else {
 			http.Error(w, "Server not ready", http.StatusServiceUnavailable)
 		}
@@ -103,11 +127,12 @@ func main() {
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		err = server.Shutdown(shutdownCtx)
+
 		if err != nil {
 			slog.Error("graceful shutdown failed", "err", err)
 		}
 		slog.Info("Server Stopped")
-
+		db_pool.Close()
 	}
 
 }

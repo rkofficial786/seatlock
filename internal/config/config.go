@@ -7,9 +7,10 @@ import (
 )
 
 type Config struct {
-	Port     int
-	Env      string
-	LogLevel string
+	Port         int
+	Env          string
+	LogLevel     string
+	DATABASE_URL string
 }
 
 func getEnv(key, fallback string) string {
@@ -43,11 +44,17 @@ func Load() (Config, error) {
 	if logLevel != "debug" && logLevel != "info" && logLevel != "warn" && logLevel != "error" {
 		return Config{}, fmt.Errorf("invalid LOG_LEVEL %q: must be debug, info, warn or error", logLevel)
 	}
+	db_url := getEnv("DATABASE_URL", "")
+
+	if db_url == "" {
+		return Config{}, fmt.Errorf("Database url is required")
+	}
 
 	cfg := Config{
-		Port:     port,
-		Env:      environment,
-		LogLevel: logLevel,
+		Port:         port,
+		Env:          environment,
+		LogLevel:     logLevel,
+		DATABASE_URL: db_url,
 	}
 	return cfg, nil
 
